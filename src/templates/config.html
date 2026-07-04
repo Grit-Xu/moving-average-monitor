@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}配置页 · 均线趋势观测{% endblock %}
+{% block nav_config %}active{% endblock %}
+
+{% block style %}
+  .grp-head { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .grp-head h3 { margin:0; font-size:16px; }
+  table.cfg th, table.cfg td { text-align:left; }
+  table.cfg input, table.cfg select { width:100%; }
+  td.col-code  { width:120px; } td.col-name { width:140px; }
+  td.col-src   { width:170px; } td.col-fid  { width:170px; }
+  td.col-act   { width:150px; white-space:nowrap; }
+  .mini { padding:4px 9px; font-size:13px; }
+  .del  { background:#dc2626; } .del:hover { background:#b91c1c; }
+  .note { font-size:12px; color:var(--muted); margin-left:6px; }
+  #msg.ok { color:var(--down); } #msg.err { color:var(--up); }
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <div class="grp-head">
+      <button class="btn" id="saveBtn">保存配置</button>
+      <span id="msg" class="note"></span>
+      <span style="flex:1"></span>
+      <span class="note">提示：新增标的时填代码后点「猜测」自动识别数据源，可再手动校正</span>
+    </div>
+  </div>
+  <div id="groups"></div>
+
+  <script>
+    const WL = {{ watchlist|tojson }};
+    const SOURCES = {{ sources|tojson }};
+
+    function srcOptions(sel) {
+      return SOURCES.map(([v, label]) => `<option value="${v}" ${v===sel?'selected':''}>${label} (${v})</option>`).join('');
+    }
+    function esc(s){ return (s==null?'':String(s)).replace(/"/g,'&quot;'); }
+
+    function rowHtml(s) {
+      s = s || {code:'', name:'', source:'em_index', fetch_id:''};
+      return `<tr>
+        <td class="col-code"><input class="f-code" value="${esc(s.code)}" placeholder="如 000016"></td>
+        <td class="col-name"><input class="f-name" value="${esc(s.name)}" placeholder="如 上证50"></td>
+        <td class="col-src"><select class="f-src">${srcOptions(s.source)}</select></td>
+        <td class="col-fid"><input class="f-fid" value="${esc(s.fetch_id)}" placeholder="取数标识"></td>
+        <td class="col-act">
+          <button class="btn gray mini b-guess" type="button">猜测</button>
+          <button class="btn del mini b-del" type="button">删除</button>
+          <span class="note b-note"></span>
+        </td></tr>`;
+    }
+
+    function render() {
+      const box = document.getElementById('groups');
+      box.innerHTML = '';
+      (WL.groups || []).forEach(g => {
+        const card = document.createElement('div');
+        card.className = 'card group';
+        card.dataset.key = g.key; card.dataset.title = g.title;
+        card.innerHTML = `<div class="grp-head"><h3>${g.title}</h3>
+          <span class="note">(${g.key})</span><span style="flex:1"></span>
+          <button class="btn mini b-add" type="button">+ 新增标的</button></div>
+          <table class="cfg"><thead><tr>
+            <th>代码</th><th>名称</th><th>数据源</th><th>取数标识 fetch_id</th><th>操作</th>
+          </tr></thead><tbody>${(g.symbols||[]).map(rowHtml).join('')}</tbody></table>`;
+        box.appendChild(card);
+      });
+      bind();
+    }
+
+    function bind() {
+      document.querySelectorAll('.b-add').forEach(b => b.onclick = e => {
+        const tb = e.target.closest('.group').querySelector('tbody');
+        tb.insertAdjacentHTML('beforeend', rowHtml());
+        bind();
+      });
+      document.querySelectorAll('.b-del').forEach(b => b.onclick = e => e.target.closest('tr').remove());
+      document.querySelectorAll('.b-guess').forEach(b => b.onclick = async e => {
+        const tr = e.target.closest('tr');
+        const code = tr.querySelector('.f-code').value.trim();
+        const note = tr.querySelector('.b-note');
+        if (!code) { note.textContent = '请先填代码'; return; }
+        note.textContent = '识别中…';
+        try {
+          const g = await fetch('/api/guess?q=' + encodeURIComponent(code)).then(r => r.json());
+          if (g.source) {
+            tr.querySelector('.f-src').value = g.source;
+            tr.querySelector('.f-fid').value = g.fetch_id || '';
+            note.textContent = g.note || '已识别';
+          } else { note.textContent = g.note || '无法识别，请手动指定'; }
+        } catch (err) { note.textContent = '识别失败'; }
+      });
+    }
+
+    document.getElementById('saveBtn').onclick = async () => {
+      const groups = [...document.querySelectorAll('.group')].map(card => ({
+        key: card.dataset.key, title: card.dataset.title,
+        symbols: [...card.querySelectorAll('tbody tr')].map(tr => ({
+          code: tr.querySelector('.f-code').value.trim(),
+          name: tr.querySelector('.f-name').value.trim(),
+          source: tr.querySelector('.f-src').value,
+          fetch_id: tr.querySelector('.f-fid').value.trim(),
+        })).filter(s => s.code && s.fetch_id),
+      }));
+      const msg = document.getElementById('msg');
+      try {
+        const res = await fetch('/api/watchlist', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({groups}),
+        }).then(r => r.json());
+        msg.className = res.ok ? 'note ok' : 'note err';
+        msg.textContent = res.ok ? '已保存 ✓（下次更新数据时生效）' : ('保存失败：' + (res.error || ''));
+      } catch (e) { msg.className = 'note err'; msg.textContent = '保存失败：' + e; }
+    };
+
+    render();
+  </script>
+{% endblock %}

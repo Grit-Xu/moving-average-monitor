@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}均线趋势观测{% endblock %}</title>
+  <style>
+    :root { --line:#d8d8d8; --ink:#222; --muted:#888; --up:#c0271c; --down:#1a8a3a; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:"Microsoft YaHei","PingFang SC",-apple-system,Segoe UI,sans-serif;
+           color:var(--ink); background:#f0f2f5; }
+    .nav { background:#1f2937; color:#fff; padding:10px 18px; display:flex; gap:18px; align-items:center; }
+    .nav a { color:#cbd5e1; text-decoration:none; font-size:15px; padding:4px 10px; border-radius:6px; }
+    .nav a:hover { background:#374151; color:#fff; }
+    .nav a.active { background:#2563eb; color:#fff; }
+    .nav .sp { flex:1; }
+    .wrap { max-width:1080px; margin:18px auto; padding:0 16px 60px; }
+    .btn { background:#2563eb; color:#fff; border:0; padding:7px 16px; border-radius:6px; cursor:pointer; font-size:14px; }
+    .btn:hover { background:#1d4ed8; }
+    .btn:disabled { background:#9ca3af; cursor:not-allowed; }
+    .btn.gray { background:#6b7280; }
+    .btn.gray:hover { background:#4b5563; }
+    select, input { padding:6px 9px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; background:#fff; }
+    .muted { color:var(--muted); }
+    .card { background:#fff; border-radius:10px; box-shadow:0 1px 3px rgba(0,0,0,.08); padding:16px; margin-bottom:18px; }
+    table { border-collapse:collapse; width:100%; font-size:13px; }
+    th, td { border:1px solid var(--line); padding:5px 6px; text-align:center; white-space:nowrap; }
+    th { background:#f3f4f6; font-weight:600; }
+    {% block style %}{% endblock %}
+  </style>
+  </head>
+<body>
+  <div class="nav">
+    <strong>均线趋势观测</strong>
+    <a href="/" class="{% block nav_result %}{% endblock %}">结果页</a>
+    <a href="/config" class="{% block nav_config %}{% endblock %}">配置页</a>
+    <a href="/health" class="{% block nav_health %}{% endblock %}">健康检查</a>
+    <span class="sp"></span>
+    <span class="muted" style="color:#94a3b8;font-size:12px">仅供市场风格趋势观察，不构成投资建议</span>
+  </div>
+  <div class="wrap">
+    {% block content %}{% endblock %}
+  </div>
+</body>
+</html>

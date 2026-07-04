@@ -1,0 +1,10 @@
+# 均线观测工具依赖
+# 注：默认复用同目录上级的 backtest 项目 .venv（已含以下全部依赖）。
+# 若要独立环境：python -m venv .venv && .venv\Scripts\pip install -r requirements.txt
+flask
+pandas
+akshare
+requests
+py_mini_racer
+openai
+python-dotenv

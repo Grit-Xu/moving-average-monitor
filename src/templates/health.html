@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}数据源健康检查 · 均线趋势观测{% endblock %}
+{% block nav_health %}active{% endblock %}
+
+{% block style %}
+  .card { background:#fff; border-radius:10px; box-shadow:0 1px 3px rgba(0,0,0,.08); padding:16px; margin-bottom:18px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { border:1px solid #d8d8d8; padding:6px 10px; text-align:center; }
+  th { background:#f3f4f6; font-weight:600; }
+  .ok { color:#16a34a; font-weight:600; }
+  .err { color:#dc2626; font-weight:600; }
+  .warn { color:#d97706; font-weight:600; }
+  .muted { color:#888; }
+  .updated { font-size:12px; color:#888; margin-bottom:12px; }
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin:0 0 8px;">数据源健康检查</h2>
+    <p class="updated">最后更新：{{ now }}</p>
+    {% if stats %}
+    <table>
+      <thead>
+        <tr>
+          <th>数据源</th>
+          <th>调用次数</th>
+          <th>成功</th>
+          <th>失败</th>
+          <th>成功率</th>
+          <th>平均耗时(ms)</th>
+          <th>最后成功</th>
+          <th>最后失败</th>
+          <th>最后错误</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for source, s in stats %}
+        <tr>
+          <td style="text-align:left; font-weight:600;">{{ source }}</td>
+          <td>{{ s.total }}</td>
+          <td class="ok">{{ s.ok }}</td>
+          <td class="{% if s.err > 0 %}err{% else %}muted{% endif %}">{{ s.err }}</td>
+          <td class="{% if s.rate >= 80 %}ok{% elif s.rate >= 50 %}warn{% else %}err{% endif %}">{{ s.rate }}%</td>
+          <td>{{ s.avg_ms }}</td>
+          <td class="muted">{{ s.last_ok or '—' }}</td>
+          <td class="muted">{{ s.last_err or '—' }}</td>
+          <td class="muted" style="text-align:left; max-width:200px; overflow:hidden; text-overflow:ellipsis;">{{ s.last_err_msg or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:12px;">提示：成功率低于 50% 标红，50%-80% 标黄，80% 以上标绿。先跑一次「获取数据」才会有统计数据。</p>
+    {% else %}
+    <p class="muted">暂无数据。请先回到<a href="/">结果页</a>点「获取数据」，跑完后再来看此页。</p>
+    {% endif %}
+  </div>
+  <div class="card">
+    <a href="/" class="btn">← 返回结果页</a>
+  </div>
+{% endblock %}

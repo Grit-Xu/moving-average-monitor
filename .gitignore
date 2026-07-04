@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+*.egg-info/
+dist/
+build/
+
+# 环境变量和API配置（保密）
+.env
+
+# 数据和配置（个人数据）
+data/
+config/watchlist.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+
+# WorkBuddy
+.workbuddy/
+
+# 日志文件
+*.log
+
+# 操作系统
+.DS_Store
+Thumbs.db

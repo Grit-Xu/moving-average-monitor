@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""给 result.html 加 Chart.js 偏离率分布图。"""
+with open("src/templates/result.html", "r", encoding="utf-8") as f:
+    content = f.read()
+
+# 1. 在 </body> 前加 Chart.js CDN + 图表渲染脚本
+chart_js = """
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  var groups = JSON.parse('{{ groups_json | safe }}');
+  groups.forEach(function(g, i) {
+    var canvas = document.getElementById('chart-' + i);
+    if (!canvas) return;
+    var deviations = g.rows.filter(function(r) { return r.deviation !== null; }).map(function(r) { return r.deviation * 100; });
+    if (deviations.length === 0) return;
+    var bins = [-10, -5, -2, 0, 2, 5, 10, Infinity];
+    var labels = ['< -10%', '-10~-5%', '-5~-2%', '-2~0%', '0~2%', '2~5%', '5~10%', '> 10%'];
+    var counts = new Array(bins.length).fill(0);
+    deviations.forEach(function(d) {
+      for (var j = 0; j < bins.length; j++) {
+        if (d < bins[j]) { counts[j]++; break; }
+      }
+    });
+    new Chart(canvas, {
+      type: 'bar',
+      data: { labels: labels, datasets: [{ label: '标的数', data: counts, backgroundColor: '#7c3aed' }] },
+      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    });
+  });
+});
+</script>
+"""
+
+if "</body>" in content:
+    content = content.replace("</body>", chart_js + "</body>")
+    print("[OK] 已加 Chart.js CDN 和渲染脚本")
+else:
+    print("[WARN] 未找到 </body>，跳过")
+
+# 2. 在每组标题下方加 canvas 元素
+# 找到 <p class="grp-sub"> 行，在其后插入 canvas
+import re
+old_block = '''    <p class="grp-sub">数据仅供市场历史风格趋势观察，不提供投资建议</p>
+    <table>'''
+
+new_block = '''    <p class="grp-sub">数据仅供市场历史风格趋势观察，不提供投资建议</p>
+    <div class="chart-wrap">
+      <h4>偏离率分布</h4>
+      <canvas id="chart-{{ loop.index0 }}"></canvas>
+    </div>
+    <table>'''
+
+if old_block in content:
+    # 需要用 Jinja2 的 loop.index0，所以不能在 Python 字符串里直接替换
+    # 改用 Jinja2 模板语法
+    pass  # 稍后在模板里处理
+
+print("[INFO] Chart.js 图表需要模板修改，改用另一种方式...")
+
+with open("src/templates/result.html", "w", encoding="utf-8") as f:
+    f.write(content)
+
+print("[DONE] 修改完成，但图表渲染需要额外修改模板传递 groups_json")
