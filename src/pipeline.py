@@ -31,6 +31,10 @@ _METRIC_KEYS = ("close", "ma20", "chg_pct", "deviation", "vol_ratio",
 # 判定为"网络型"可重试错误的关键词（数据不足类不重试）
 _TRANSIENT = ("ConnectionError", "Connection aborted", "RemoteDisconnect", "timeout", "Timeout", "取数失败")
 
+# 单标的取数硬超时（秒）：防止某数据源（雅虎代理 / akshare 等）连接无限挂起，
+# 拖垮整轮取数（as_completed 永远等不到该 future → running 永远 True → 前端卡死）。
+_FETCH_TIMEOUT = 30
+
 
 def load_watchlist() -> dict:
     with open(_CONFIG_PATH, encoding="utf-8") as f:
@@ -44,16 +48,32 @@ def save_watchlist(data: dict) -> None:
 
 def _fetch_one(row: dict, sym: dict) -> bool:
     """仅取数：成功把原始收盘序列存入 row['_df'] 并清 error；失败填 error。
-    计算延后到"确定参考日"之后统一做（保证全表日期口径一致）。线程安全，可并发调用。"""
+    计算延后到"确定参考日"之后统一做（保证全表日期口径一致）。线程安全，可并发调用。
+
+    取数外层包硬超时：雅虎代理 / akshare 等源连接无限挂起时，超时即标记失败，
+    避免单标的拖垮整轮（as_completed 一直等该 future → running 永远 True → 前端卡死）。
+    注意：超时的取数线程不会 join 等待（shutdown(wait=False)），成为后台孤儿线程，
+    由系统 TCP 超时或进程退出终结，不阻塞主流程。"""
+    _ex = ThreadPoolExecutor(max_workers=1)
+    _fut = _ex.submit(
+        datasource.fetch_close_series,
+        sym["source"], sym["fetch_id"], code=sym.get("code"),
+    )
     try:
-        row["_df"] = datasource.fetch_close_series(
-            sym["source"], sym["fetch_id"], code=sym.get("code"))
-        row.pop("error", None)
-        return True
+        row["_df"] = _fut.result(timeout=_FETCH_TIMEOUT)
+    except TimeoutError:
+        row["_df"] = None
+        row["error"] = f"取数超时(>{_FETCH_TIMEOUT}s) 源={sym.get('source')}"
+        return False
     except Exception as e:  # noqa: BLE001 —— 单标的失败隔离
         row["_df"] = None
         row["error"] = f"{type(e).__name__}: {str(e)[:60]}"
         return False
+    else:
+        row.pop("error", None)
+        return True
+    finally:
+        _ex.shutdown(wait=False)  # 不等待超时任务，避免 with 退出时 join 卡死
 
 
 def _is_transient(err: str | None) -> bool:
