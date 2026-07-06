@@ -53,7 +53,7 @@ def _connect() -> sqlite3.Connection:
         )
         """
     )
-    # 轻量迁移：旧库若无 data_date 列则补上（实际数据日期，用于标注休市市场）
+    # 轻量迁移：旧库若无新列则补上
     cols = [r[1] for r in conn.execute("PRAGMA table_info(snapshots)").fetchall()]
     if "data_date" not in cols:
         conn.execute("ALTER TABLE snapshots ADD COLUMN data_date TEXT")
@@ -61,6 +61,10 @@ def _connect() -> sqlite3.Connection:
         conn.execute("ALTER TABLE snapshots ADD COLUMN cross_direction TEXT")
     if "vol_ratio" not in cols:
         conn.execute("ALTER TABLE snapshots ADD COLUMN vol_ratio REAL")
+    # 兼容旧数据库：如果已有 amount 列，将其删除（不再使用）
+    if "amount" in cols:
+        # SQLite 不支持 DROP COLUMN（除非编译时启用），故忽略此列即可
+        pass
 
     # 创建 ai_analyses 表（AI 分析结果缓存）
     conn.execute(

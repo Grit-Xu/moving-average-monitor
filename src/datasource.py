@@ -123,16 +123,14 @@ def _retry(call, retries: int = 3, base: float = 1.5):
     raise ConnectionError(f"取数失败（重试 {retries} 次）：{type(last).__name__}: {last}")
 
 
-def _normalize(df: pd.DataFrame, date_col: str, close_col: str,
-               vol_col: str | None = None) -> pd.DataFrame:
-    """统一为 datetime 索引 + ['close','volume'] 升序 DataFrame。"""
+def _normalize(df: pd.DataFrame, date_col: str, close_col: str) -> pd.DataFrame:
+    """统一为 datetime 索引 + ['close'] 升序 DataFrame。
+    
+    只保留收盘价，成交量/成交额数据不可靠（指数无成交量），故不保留。
+    """
     out = pd.DataFrame()
     out["date"] = pd.to_datetime(df[date_col])
     out["close"] = pd.to_numeric(df[close_col], errors="coerce")
-    if vol_col and vol_col in df.columns:
-        out["volume"] = pd.to_numeric(df[vol_col], errors="coerce")
-    else:
-        out["volume"] = pd.NA
     out = (
         out.dropna(subset=["close"])
         .sort_values("date")
@@ -187,10 +185,8 @@ def _chain(*fns) -> pd.DataFrame:
 
 
 def _norm_idx(d: pd.DataFrame) -> pd.DataFrame:
-    """指数日线通用列归一（date/日期 + close/收盘/latest + 可选 volume/成交量）。"""
-    has_vol = any(c in d.columns for c in ["volume", "成交量"])
-    return _normalize(d, _pick(d, ["date", "日期"]), _pick(d, ["close", "收盘", "latest"]),
-                      _pick(d, ["volume", "成交量"]) if has_vol else None)
+    """指数日线通用列归一（date/日期 + close/收盘/latest）。"""
+    return _normalize(d, _pick(d, ["date", "日期"]), _pick(d, ["close", "收盘", "latest"]))
 
 
 def _bare(fetch_id: str) -> str:
@@ -339,8 +335,7 @@ def _fetch_hk(fetch_id: str, lookback: int) -> pd.DataFrame:
 def _fetch_us(fetch_id: str, lookback: int) -> pd.DataFrame:
     import akshare as ak
     d = _retry(lambda: ak.stock_us_daily(symbol=fetch_id))
-    df = _normalize(d, _pick(d, ["date", "日期"]), _pick(d, ["close", "收盘"]),
-                    _pick(d, ["volume", "成交量"]) if any(c in d.columns for c in ["volume", "成交量"]) else None)
+    df = _normalize(d, _pick(d, ["date", "日期"]), _pick(d, ["close", "收盘"]))
     return df.tail(lookback)
 
 
@@ -365,8 +360,7 @@ def _fetch_ths_industry(fetch_id: str, lookback: int, code: str | None = None) -
     import akshare as ak
     d = _retry(lambda: ak.stock_board_industry_index_ths(
         symbol=fetch_id, start_date=_start_compact(lookback), end_date=_end_compact()))
-    df = _normalize(d, _pick(d, ["日期", "date"]), _pick(d, ["收盘价", "close"]),
-                    _pick(d, ["成交量", "volume"]) if any(c in d.columns for c in ["成交量", "volume"]) else None)
+    df = _normalize(d, _pick(d, ["日期", "date"]), _pick(d, ["收盘价", "close"]))
     return _append_ths_today(df, code)
 
 
@@ -374,16 +368,14 @@ def _fetch_ths_concept(fetch_id: str, lookback: int, code: str | None = None) ->
     import akshare as ak
     d = _retry(lambda: ak.stock_board_concept_index_ths(
         symbol=fetch_id, start_date=_start_compact(lookback), end_date=_end_compact()))
-    df = _normalize(d, _pick(d, ["日期", "date"]), _pick(d, ["收盘价", "close"]),
-                    _pick(d, ["成交量", "volume"]) if any(c in d.columns for c in ["成交量", "volume"]) else None)
+    df = _normalize(d, _pick(d, ["日期", "date"]), _pick(d, ["收盘价", "close"]))
     return _append_ths_today(df, code)
 
 
 def _fetch_foreign_metal(fetch_id: str, lookback: int) -> pd.DataFrame:
     import akshare as ak
     d = _retry(lambda: ak.futures_foreign_hist(symbol=fetch_id))
-    df = _normalize(d, _pick(d, ["date", "日期"]), _pick(d, ["close", "收盘"]),
-                    _pick(d, ["volume", "成交量"]) if any(c in d.columns for c in ["volume", "成交量"]) else None)
+    df = _normalize(d, _pick(d, ["date", "日期"]), _pick(d, ["close", "收盘"]))
     return df.tail(lookback)
 
 
@@ -434,8 +426,7 @@ def _fetch_yfinance(ticker: str, lookback: int) -> pd.DataFrame:
     if getattr(dts.dt, "tz", None) is not None:
         dts = dts.dt.tz_localize(None)  # 去掉时区，统一为 naive 日期，便于与其余源对齐
     d[dcol] = dts
-    vcol = _pick(d, ["Volume", "volume"]) if any(c in d.columns for c in ["Volume", "volume"]) else None
-    return _normalize(d, dcol, _pick(d, ["Close", "close", "收盘"]), vcol).tail(lookback)
+    return _normalize(d, dcol, _pick(d, ["Close", "close", "收盘"])).tail(lookback)
 
 
 # --- 同花顺直连（akshare 未收录的板块代码，如 微盘股 883418）---
@@ -474,8 +465,8 @@ def _fetch_ths_direct_today(fetch_id: str) -> pd.DataFrame | None:
     """同花顺板块【当日口】today.js，仅用于补当日一根 bar。
 
     历史日线口(/01/{year}.js)盘后当天常尚未追加当日 bar，today.js 盘后即给出当日 OHLC。
-    字段："1"日期(YYYYMMDD) "7"开 "8"高 "9"低 "11"收 "13"量。
-    返回单行(datetime 索引 + close/volume)；任何异常/字段缺失/价<=0 → None（不影响历史结果）。
+    字段："1"日期(YYYYMMDD) "7"开 "8"高 "9"低 "11"收。
+    返回单行(datetime 索引 + close)；任何异常/字段缺失/价<=0 → None（不影响历史结果）。
     """
     import requests
     from akshare.utils import demjson
@@ -503,11 +494,7 @@ def _fetch_ths_direct_today(fetch_id: str) -> pd.DataFrame | None:
     close = float(rec["11"])
     if close <= 0:  # 停牌/无报价
         return None
-    try:
-        vol = float(rec.get("13"))
-    except (TypeError, ValueError):
-        vol = None
-    row = pd.DataFrame({"close": [close], "volume": [vol if vol else pd.NA]},
+    row = pd.DataFrame({"close": [close]},
                        index=pd.to_datetime([str(rec["1"])], format="%Y%m%d"))
     row.index.name = "date"
     return row
@@ -515,7 +502,7 @@ def _fetch_ths_direct_today(fetch_id: str) -> pd.DataFrame | None:
 
 def _fetch_ths_direct(fetch_id: str, lookback: int) -> pd.DataFrame:
     """直连同花顺板块 K 线：d.10jqka.com.cn/v4/line/bk_{code}/01/{year}.js
-    返回字段顺序：日期,开,高,低,收,量,额,...（取 0=date / 4=close / 5=volume）。
+    返回字段顺序：日期,开,高,低,收,量,额,...（取 0=date / 4=close）。
 
     历史口盘后当天往往尚未追加当日 bar；若其最新 bar 早于当日口给出的日期，
     用 today.js 的当日收盘补一根（见 _fetch_ths_direct_today）。
@@ -546,11 +533,11 @@ def _fetch_ths_direct(fetch_id: str, lookback: int) -> pd.DataFrame:
         for item in str(payload.get("data", "")).split(";"):
             parts = item.split(",")
             if len(parts) >= 5:
-                rows.append([parts[0], parts[4], parts[5] if len(parts) > 5 else None])
+                rows.append([parts[0], parts[4]])
     if not rows:
         raise ConnectionError(f"同花顺直连无数据：bk_{fetch_id}")
-    raw = pd.DataFrame(rows, columns=["date", "close", "volume"])
-    df = _normalize(raw, "date", "close", "volume")
+    raw = pd.DataFrame(rows, columns=["date", "close"])
+    df = _normalize(raw, "date", "close")
     # ths_direct 的 fetch_id 即板块代码，直接复用 today.js 当日补 bar。
     return _append_ths_today(df, fetch_id)
 
