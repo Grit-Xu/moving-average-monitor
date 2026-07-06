@@ -26,7 +26,7 @@ _CONFIG_PATH = os.path.join(
 # 并行取数线程数：主源走新浪/同花顺/外盘（不像东财那样限流），可并发提速。
 MAX_WORKERS = 8
 
-_METRIC_KEYS = ("close", "ma20", "chg_pct", "deviation", "vol_ratio", "amount",
+_METRIC_KEYS = ("close", "ma20", "chg_pct", "deviation", "vol_ratio",
                "cross_date", "interval_ret", "fresh_cross", "latest_date", "cross_direction")
 # 判定为"网络型"可重试错误的关键词（数据不足类不重试）
 _TRANSIENT = ("ConnectionError", "Connection aborted", "RemoteDisconnect", "timeout", "Timeout", "取数失败")
