@@ -33,7 +33,7 @@
   <div class="card">
     <div class="toolbar">
       <span>日期</span>
-      <select id="dateSel" onchange="location.href='/?'+this.value" {% if not dates %}disabled{% endif %}>
+      <select id="dateSel" onchange="location.href='/?date='+this.value" {% if not dates %}disabled{% endif %}>
         {% for d in dates %}<option value="{{ d }}" {% if d==date %}selected{% endif %}>{{ d|dotdate }}</option>{% endfor %}
         {% if not dates %}<option>（暂无数据）</option>{% endif %}
       </select>

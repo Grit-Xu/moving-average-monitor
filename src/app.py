@@ -22,6 +22,7 @@ import webbrowser
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # 保证 src 在 import 路径
 
 from flask import Flask, request, jsonify, render_template, Response
+from urllib.parse import quote as _urlquote
 import json
 
 import pipeline
@@ -399,10 +400,14 @@ def api_export():
             ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 8), 24)
         buf = _io.BytesIO()
         wb.save(buf)
+        # RFC 5987：HTTP 头只能含 latin-1，中文文件名必须用 filename* 编码，
+        # 同时给一个 ASCII 兜底名（filename=），兼容旧浏览器。
+        ascii_name = f"ma_observation_{date}.xlsx"
+        utf8_name = _urlquote(f"均线观测_{date}.xlsx", safe="")
         return Response(
             buf.getvalue(),
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f"attachment; filename=均线观测_{date}.xlsx"},
+            headers={"Content-Disposition": f"attachment; filename={ascii_name}; filename*=UTF-8''{utf8_name}"},
         )
 
     # 默认 CSV（带 UTF-8 BOM，Excel 直接打开中文不乱码）
@@ -413,10 +418,12 @@ def api_export():
     w.writeheader()
     for row in flat:
         w.writerow(row)
+    ascii_name = f"ma_observation_{date}.csv"
+    utf8_name = _urlquote(f"均线观测_{date}.csv", safe="")
     return Response(
         "\ufeff" + buf.getvalue(),
         mimetype="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f"attachment; filename=均线观测_{date}.csv"},
+        headers={"Content-Disposition": f"attachment; filename={ascii_name}; filename*=UTF-8''{utf8_name}"},
     )
 
 
