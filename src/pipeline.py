@@ -26,7 +26,7 @@ _CONFIG_PATH = os.path.join(
 # 并行取数线程数：主源走新浪/同花顺/外盘（不像东财那样限流），可并发提速。
 MAX_WORKERS = 8
 
-_METRIC_KEYS = ("close", "ma20", "chg_pct", "deviation", "vol_ratio",
+_METRIC_KEYS = ("close", "ma20", "chg_pct", "deviation", "vol_ratio", "amount",
                "cross_date", "interval_ret", "fresh_cross", "latest_date", "cross_direction")
 # 判定为"网络型"可重试错误的关键词（数据不足类不重试）
 _TRANSIENT = ("ConnectionError", "Connection aborted", "RemoteDisconnect", "timeout", "Timeout", "取数失败")
@@ -251,12 +251,15 @@ def run(run_date: str | None = None, log=print, watchlist: dict | None = None,
     log(f"参考交易日（{'北京时间' if today_mode else '以美股为准'}）：{ref_date}")
 
     # ---- 计算：仅对本次抓取的标的算指标（截到"≤参考日"）----
+    # 读取自定义 MA 窗口大小
+    ma_window = wl.get("config", {}).get("ma_window", 20)
+    
     for _, row in fetch_tasks:
         df = row.pop("_df", None)
         if row.get("error"):
             continue
         sub = df[df.index.date <= ref_date] if df is not None else None
-        m = (compute.compute_metrics(sub) if sub is not None and len(sub)
+        m = (compute.compute_metrics(sub, ma_window=ma_window) if sub is not None and len(sub)
              else {"ok": False, "reason": "≤参考日无数据"})
         if not m.get("ok"):
             row["error"] = m.get("reason", "数据不足")

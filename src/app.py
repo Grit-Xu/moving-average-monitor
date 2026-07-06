@@ -117,6 +117,8 @@ def index():
     dates = snapshot.list_dates()
     groups = []
     has_holiday = False
+    watchlist = pipeline.load_watchlist()
+    ma_window = watchlist.get("config", {}).get("ma_window", 20)
     if date:
         rows = snapshot.load_snapshot(date)
         order, by_key = [], {}
@@ -129,12 +131,14 @@ def index():
                 order.append(k)
             by_key[k]["rows"].append(r)
         groups = [by_key[k] for k in order]
-    return render_template("result.html", date=date, dates=dates, groups=groups, has_holiday=has_holiday)
+    return render_template("result.html", date=date, dates=dates, groups=groups, has_holiday=has_holiday, ma_window=ma_window)
 
 
 @app.route("/config")
 def config_page():
-    return render_template("config.html", watchlist=pipeline.load_watchlist(), sources=SOURCES)
+    watchlist = pipeline.load_watchlist()
+    ma_window = watchlist.get("config", {}).get("ma_window", 20)
+    return render_template("config.html", watchlist=watchlist, sources=SOURCES, ma_window=ma_window)
 
 
 @app.route("/api/watchlist", methods=["POST"])

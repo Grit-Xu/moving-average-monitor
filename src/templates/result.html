@@ -63,7 +63,7 @@
       <thead>
         <tr>
           <th>排序</th><th>代码</th><th>名称</th><th>涨幅%</th><th>现价</th>
-          <th>20日均线</th><th>偏离率</th><th>量比</th><th>趋势</th><th>模型标志</th><th>状态转变</th><th>区间涨幅%</th><th>排序变化</th>
+          <th>MA{{ ma_window }}</th><th>偏离率</th><th>量比</th><th>趋势</th><th>模型标志</th><th>状态转变</th><th>区间涨幅%</th><th>排序变化</th>
         </tr>
       </thead>
       <tbody>
@@ -71,7 +71,7 @@
           {% if r.error %}
           <tr>
             <td class="muted">-</td><td>{{ r.code }}</td><td>{{ r.name }}</td>
-            <td class="errcell" colspan="8">数据获取失败：{{ r.error }}</td>
+            <td class="errcell" colspan="10">数据获取失败：{{ r.error }}</td>
           </tr>
           {% else %}
           <tr class="{% if r.fresh %}fresh{% endif %}">

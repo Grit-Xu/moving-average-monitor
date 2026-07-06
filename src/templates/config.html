@@ -18,6 +18,21 @@
 
 {% block content %}
   <div class="card">
+    <h3>全局配置</h3>
+    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+      <label style="font-weight:600;">MA 窗口大小：</label>
+      <select id="maWindowPreset" style="padding:6px 12px; border:1px solid #d1d5db; border-radius:6px;">
+        <option value="10">MA10（短期）</option>
+        <option value="20" selected>MA20（中期）</option>
+        <option value="60">MA60（长期）</option>
+        <option value="custom">自定义...</option>
+      </select>
+      <input type="text" id="maWindowCustom" placeholder="如 MA7" style="padding:6px 12px; border:1px solid #d1d5db; border-radius:6px; width:100px; display:none;">
+      <span class="note">用于计算均线趋势（修改后下次更新数据时生效）</span>
+    </div>
+  </div>
+
+  <div class="card">
     <div class="grp-head">
       <button class="btn" id="saveBtn">保存配置</button>
       <span id="msg" class="note"></span>
@@ -27,9 +42,51 @@
   </div>
   <div id="groups"></div>
 
+  <div class="card" style="display:flex; gap:12px; align-items:center;">
+    <button class="btn" id="saveBtnBottom">保存配置</button>
+    <span id="msgBottom" class="note"></span>
+    <span style="flex:1"></span>
+    <span class="note">提示：修改后请记得保存</span>
+  </div>
+
   <script>
     const WL = {{ watchlist|tojson }};
     const SOURCES = {{ sources|tojson }};
+    const CURRENT_MA = {{ ma_window }};
+
+    // MA 窗口选择器逻辑
+    const maWindowPreset = document.getElementById('maWindowPreset');
+    const maWindowCustom = document.getElementById('maWindowCustom');
+
+    function initMAWindow() {
+      const ma = CURRENT_MA;
+      if (ma === 10 || ma === 20 || ma === 60) {
+        maWindowPreset.value = String(ma);
+        maWindowCustom.style.display = 'none';
+      } else {
+        maWindowPreset.value = 'custom';
+        maWindowCustom.style.display = 'block';
+        maWindowCustom.value = 'MA' + ma;
+      }
+    }
+
+    function getMAWindowValue() {
+      if (maWindowPreset.value === 'custom') {
+        const val = maWindowCustom.value.trim();
+        const match = val.match(/(\d+)/);
+        return match ? parseInt(match[1]) : 20;
+      }
+      return parseInt(maWindowPreset.value);
+    }
+
+    maWindowPreset.addEventListener('change', (e) => {
+      if (e.target.value === 'custom') {
+        maWindowCustom.style.display = 'block';
+        maWindowCustom.focus();
+      } else {
+        maWindowCustom.style.display = 'none';
+      }
+    });
 
     function srcOptions(sel) {
       return SOURCES.map(([v, label]) => `<option value="${v}" ${v===sel?'selected':''}>${label} (${v})</option>`).join('');
@@ -82,7 +139,8 @@
         if (!code) { note.textContent = '请先填代码'; return; }
         note.textContent = '识别中…';
         try {
-          const g = await fetch('/api/guess?q=' + encodeURIComponent(code)).then(r => r.json());
+          const res = await fetch('/api/guess?q=' + encodeURIComponent(code));
+          const g = await res.json();
           if (g.source) {
             tr.querySelector('.f-src').value = g.source;
             tr.querySelector('.f-fid').value = g.fetch_id || '';
@@ -92,7 +150,7 @@
       });
     }
 
-    document.getElementById('saveBtn').onclick = async () => {
+    async function saveConfig(msgId) {
       const groups = [...document.querySelectorAll('.group')].map(card => ({
         key: card.dataset.key, title: card.dataset.title,
         symbols: [...card.querySelectorAll('tbody tr')].map(tr => ({
@@ -102,17 +160,26 @@
           fetch_id: tr.querySelector('.f-fid').value.trim(),
         })).filter(s => s.code && s.fetch_id),
       }));
-      const msg = document.getElementById('msg');
+      const maWindow = getMAWindowValue();
+      const msg = document.getElementById(msgId);
       try {
         const res = await fetch('/api/watchlist', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({groups}),
-        }).then(r => r.json());
-        msg.className = res.ok ? 'note ok' : 'note err';
-        msg.textContent = res.ok ? '已保存 ✓（下次更新数据时生效）' : ('保存失败：' + (res.error || ''));
+          body: JSON.stringify({
+            config: { ma_window: maWindow },
+            groups: groups
+          }),
+        });
+        const result = await res.json();
+        msg.className = result.ok ? 'note ok' : 'note err';
+        msg.textContent = result.ok ? '已保存 ✓（下次更新数据时生效）' : ('保存失败：' + (result.error || ''));
       } catch (e) { msg.className = 'note err'; msg.textContent = '保存失败：' + e; }
-    };
+    }
 
+    document.getElementById('saveBtn').onclick = () => saveConfig('msg');
+    document.getElementById('saveBtnBottom').onclick = () => saveConfig('msgBottom');
+
+    initMAWindow();
     render();
   </script>
 {% endblock %}
