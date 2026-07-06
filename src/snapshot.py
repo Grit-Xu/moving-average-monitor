@@ -210,3 +210,81 @@ def load_ai_analysis(run_date: str) -> str | None:
             "SELECT analysis FROM ai_analyses WHERE run_date = ?", (run_date,)
         ).fetchone()
         return row["analysis"] if row else None
+
+
+def series_for_code(code: str, end_date: str, n: int = 60) -> list[dict]:
+    """取某标的在 end_date（含）之前最近 n 个交易日的收盘价 / MA / 偏离率序列。
+
+    返回升序列表，每项：{date, name, close, ma, deviation, cross?}
+    cross 仅在有穿越时存在：'up'=当日上穿 MA，'down'=当日下穿 MA
+    （穿越判定基于相邻两点 close 与 ma 的相对位置变化）。
+    """
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT run_date, name, close, ma20, deviation FROM snapshots "
+            "WHERE code = ? AND run_date <= ? AND close IS NOT NULL "
+            "ORDER BY run_date DESC LIMIT ?",
+            (code, end_date, n),
+        ).fetchall()
+    pts = [
+        {
+            "date": r["run_date"],
+            "name": r["name"],
+            "close": r["close"],
+            "ma": r["ma20"],
+            "deviation": r["deviation"],
+        }
+        for r in reversed(rows)  # 转升序，旧→新
+    ]
+    for i in range(1, len(pts)):
+        p, c = pts[i - 1], pts[i]
+        if None in (p["close"], p["ma"], c["close"], c["ma"]):
+            continue
+        if p["close"] <= p["ma"] and c["close"] > c["ma"]:
+            c["cross"] = "up"
+        elif p["close"] >= p["ma"] and c["close"] < c["ma"]:
+            c["cross"] = "down"
+    return pts
+
+
+def deviation_hist(run_date: str, bins: int = 15) -> dict:
+    """取某日全部标的的偏离率（现价相对 MA）分布，等宽分箱统计。
+
+    返回 {labels:[各箱中心百分比文本], counts:[各箱标的数], mean, count, lo, hi}。
+    偏离率以小数存储（0.02 = 2%），labels 显示为 +2.0% 形式。
+    """
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT deviation FROM snapshots WHERE run_date = ? AND deviation IS NOT NULL",
+            (run_date,),
+        ).fetchall()
+    vals = [r["deviation"] for r in rows]
+    if not vals:
+        return {"labels": [], "counts": [], "mean": None, "count": 0, "lo": None, "hi": None}
+    lo, hi = min(vals), max(vals)
+    # 退化保护：全相同值时给个最小区间，避免除零
+    if hi - lo < 1e-9:
+        lo, hi = lo - 0.01, hi + 0.01
+    width = (hi - lo) / bins
+    edges = [lo + i * width for i in range(bins + 1)]
+    counts = [0] * bins
+    for v in vals:
+        idx = int((v - lo) / width)
+        if idx >= bins:
+            idx = bins - 1
+        if idx < 0:
+            idx = 0
+        counts[idx] += 1
+    labels = []
+    for i in range(bins):
+        mid = (edges[i] + edges[i + 1]) / 2
+        labels.append(f"{mid * 100:+.1f}%")
+    mean = sum(vals) / len(vals)
+    return {
+        "labels": labels,
+        "counts": counts,
+        "mean": round(mean, 6),
+        "count": len(vals),
+        "lo": lo,
+        "hi": hi,
+    }

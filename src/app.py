@@ -427,6 +427,42 @@ def api_export():
     )
 
 
+# ----------------------------------------------------------------- 可视化图表数据
+@app.route("/api/series")
+def api_series():
+    """单标的近 60 日 现价/MA/偏离率 序列 + 穿越点，供结果页趋势图使用。
+
+    ?code=CODE（必填）  ?date=YYYY-MM-DD（默认最新）  ?n=60
+    """
+    code = request.args.get("code")
+    date = request.args.get("date") or snapshot.latest_date()
+    try:
+        n = max(10, min(120, int(request.args.get("n", 60))))
+    except (TypeError, ValueError):
+        n = 60
+    if not code or not date:
+        return jsonify(ok=False, error="缺少 code 或 date"), 400
+    pts = snapshot.series_for_code(code, date, n=n)
+    if not pts:
+        return jsonify(ok=False, error="该标的无历史数据"), 404
+    watchlist = pipeline.load_watchlist()
+    ma_window = watchlist.get("config", {}).get("ma_window", 20)
+    return jsonify(ok=True, code=code, date=date, ma_window=ma_window, points=pts)
+
+
+@app.route("/api/deviation_hist")
+def api_dev_hist():
+    """当日全市场偏离率分布（直方图数据），供结果页顶部分布图使用。
+
+    ?date=YYYY-MM-DD（默认最新）
+    """
+    date = request.args.get("date") or snapshot.latest_date()
+    if not date:
+        return jsonify(ok=False, error="暂无数据，请先获取数据"), 400
+    hist = snapshot.deviation_hist(date)
+    return jsonify(ok=True, date=date, **hist)
+
+
 # ----------------------------------------------------------------- 启动
 def _open_browser():
     webbrowser.open("http://127.0.0.1:5000")
