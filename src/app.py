@@ -326,6 +326,100 @@ def ai_analyze_stream():
     return Response(_stream(), mimetype="text/event-stream")
 
 
+# ----------------------------------------------------------------- 数据导出
+@app.route("/api/export")
+def api_export():
+    """导出当前（或指定）日期的快照为 CSV / XLSX。
+
+    ?date=YYYYMMDD（默认最新）  ?fmt=csv|xlsx（默认 csv）
+    列与结果页一致：分组/排序/代码/名称/数据日期/涨幅%/现价/MAx/偏离率%/量比/趋势/模型标志/状态转变/区间涨幅%/排序变化/备注。
+    """
+    date = request.args.get("date") or snapshot.latest_date()
+    fmt = (request.args.get("fmt") or "csv").lower()
+    if not date:
+        return jsonify(ok=False, error="暂无数据，请先获取数据"), 400
+    rows = snapshot.load_snapshot(date)
+    if not rows:
+        return jsonify(ok=False, error="该日期无快照数据"), 400
+
+    watchlist = pipeline.load_watchlist()
+    ma_window = watchlist.get("config", {}).get("ma_window", 20)
+
+    headers = ["分组", "排序", "代码", "名称", "数据日期", "涨幅(%)", "现价",
+               f"MA{ma_window}", "偏离率(%)", "量比", "趋势", "模型标志", "状态转变",
+               "区间涨幅(%)", "排序变化", "备注"]
+
+    def trend_of(r):
+        if r.get("close") is None or r.get("ma20") is None:
+            return "—"
+        return "上方" if r["close"] > r["ma20"] else "下方"
+
+    def pct100(v):
+        return "" if v is None else round(v * 100, 4)
+
+    flat = []
+    for r in rows:
+        flat.append({
+            "分组": r.get("group_title") or r.get("group_key"),
+            "排序": r.get("rank") if r.get("rank") is not None else "",
+            "代码": r.get("code"),
+            "名称": r.get("name"),
+            "数据日期": r.get("data_date") or "",
+            "涨幅(%)": pct100(r.get("chg_pct")),
+            "现价": r.get("close") if r.get("close") is not None else "",
+            f"MA{ma_window}": r.get("ma20") if r.get("ma20") is not None else "",
+            "偏离率(%)": pct100(r.get("deviation")),
+            "量比": r.get("vol_ratio") if r.get("vol_ratio") is not None else "",
+            "趋势": trend_of(r),
+            "模型标志": {"up": "YES", "down": "NO"}.get(r.get("cross_direction"), "—"),
+            "状态转变": r.get("cross_date") or "",
+            "区间涨幅(%)": pct100(r.get("interval_ret")),
+            "排序变化": r.get("rank_change") if r.get("rank_change") is not None else "",
+            "备注": r.get("error") or "",
+        })
+
+    if fmt == "xlsx":
+        try:
+            import io as _io
+            from openpyxl import Workbook
+            from openpyxl.styles import Font, Alignment
+        except ImportError:
+            return jsonify(ok=False, error="未安装 openpyxl，无法导出 Excel"), 500
+        wb = Workbook()
+        ws = wb.active
+        ws.title = f"均线观测_{date}"
+        ws.append(headers)
+        for c in ws[1]:
+            c.font = Font(bold=True)
+            c.alignment = Alignment(horizontal="center")
+        for row in flat:
+            ws.append([row[h] for h in headers])
+        for col in ws.columns:
+            width = max((len(str(c.value)) for c in col if c.value is not None), default=8)
+            ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 8), 24)
+        buf = _io.BytesIO()
+        wb.save(buf)
+        return Response(
+            buf.getvalue(),
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f"attachment; filename=均线观测_{date}.xlsx"},
+        )
+
+    # 默认 CSV（带 UTF-8 BOM，Excel 直接打开中文不乱码）
+    import csv as _csv
+    import io as _io
+    buf = _io.StringIO()
+    w = _csv.DictWriter(buf, fieldnames=headers)
+    w.writeheader()
+    for row in flat:
+        w.writerow(row)
+    return Response(
+        "\ufeff" + buf.getvalue(),
+        mimetype="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f"attachment; filename=均线观测_{date}.csv"},
+    )
+
+
 # ----------------------------------------------------------------- 启动
 def _open_browser():
     webbrowser.open("http://127.0.0.1:5000")

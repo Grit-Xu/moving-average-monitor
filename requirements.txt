@@ -8,3 +8,4 @@ requests
 py_mini_racer
 openai
 python-dotenv
+openpyxl   # 导出 Excel(xlsx)

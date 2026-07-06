@@ -40,6 +40,8 @@
       <button class="btn" id="runBtn" title="不管数据现状如何，全部重新抓取一遍（盘中运行后可用此更新到盘后收盘价）">获取数据</button>
       <button class="btn gray" id="forceAllBtn" title="智能补缺：只重新抓取失败的、新加入的、数据过期的标的，已成功的直接沿用缓存">智能补缺</button>
       <button class="btn purple" id="aiBtn" title="用 AI 解读当前快照数据"> AI 分析</button>
+      <a class="btn gray" href="/api/export?date={{ date }}&fmt=csv" title="导出当前日期为 CSV（Excel 可直接打开）">导出CSV</a>
+      <a class="btn gray" href="/api/export?date={{ date }}&fmt=xlsx" title="导出当前日期为 Excel">导出XLSX</a>
       <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
         <input type="checkbox" id="todayMode" style="margin:0;cursor:pointer;">
         不等美股收盘
